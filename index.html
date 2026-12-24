@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault Yangu — Picha, Videos & Nyaraka</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #dc2626;
+      --success: #16a34a;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      position: sticky; top: 0; z-index: 20; box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+    header h1 { margin: 0; font-size: 1.08rem; }
+    .pill {
+      font-size: 0.74rem; padding: 3px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.2); white-space: nowrap;
+    }
+    .container { max-width: 1040px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--card); border-radius: 12px; padding: 18px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.06); margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 10px; font-size: 1.12rem; color: var(--primary-dark); }
+    h3 { margin: 14px 0 8px; font-size: 0.96rem; }
+    label { display: block; font-size: 0.84rem; font-weight: 600; margin: 10px 0 4px; }
+    input, select {
+      width: 100%; padding: 10px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 0.94rem; background: #fff;
+    }
+    button, a.btn {
+      display: inline-block; text-decoration: none; text-align: center;
+      background: var(--primary); color: #fff; border: none; padding: 10px 14px;
+      border-radius: 8px; font-size: 0.92rem; font-weight: 600; cursor: pointer;
+      margin-top: 10px;
+    }
+    button:hover:not(:disabled), a.btn:hover { background: var(--primary-dark); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    button.danger { background: var(--danger); }
+    button.small { padding: 6px 10px; font-size: 0.8rem; margin: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tab-btn { background: #e2e8f0; color: var(--text); margin-top: 0; padding: 8px 12px; font-size: 0.86rem; }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .media-card {
+      border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; background: #f8fafc;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+    .media-card img, .media-card video {
+      width: 100%; height: 150px; object-fit: cover; border-radius: 8px; background: #0f172a;
+    }
+    .doc-box {
+      height: 150px; border-radius: 8px; background: #e2e8f0;
+      display: flex; align-items: center; justify-content: center; flex-direction: column;
+      padding: 8px; text-align: center; font-size: 0.85rem; font-weight: 600;
+    }
+    .alert { padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; }
+    .alert.ok { background: #dcfce7; color: #166534; }
+    .alert.err { background: #fee2e2; color: #991b1b; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    @media (max-width: 640px) { .row-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <h1>🔐 Vault Yangu</h1>
+    <span id="syncPill" class="pill">Inapakia...</span>
+  </div>
+  <div id="headerControls" class="hidden">
+    <span id="headerUser" style="font-size:0.84rem; margin-right:6px;"></span>
+    <button class="small secondary" onclick="syncNow()">Sync</button>
+    <button class="small danger" onclick="logout()">Toka</button>
+  </div>
+</header>
+
+<div class="container">
+  <div id="alertBox" class="alert hidden"></div>
+
+  <!-- AUTH / REGISTER / RESET -->
+  <div id="authSection">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchAuth('login', this)">Ingia</button>
+      <button class="tab-btn" onclick="switchAuth('register', this)">Fungua Akaunti</button>
+      <button class="tab-btn" onclick="switchAuth('reset', this)">Sahau Password (Reset)</button>
+    </div>
+
+    <div id="authLogin" class="card">
+      <h2>Ingia kwenye Vault Yako</h2>
+      <p class="muted">Unaweza kuingia kwa link yako ya GitHub Pages kutoka simu yoyote au kompyuta.</p>
+      <form onsubmit="handleLogin(event)">
+        <label>Username</label>
+        <input type="text" id="loginUsername" required placeholder="Mf: bakari_vault" />
+        <label>Password</label>
+        <input type="password" id="loginPassword" required placeholder="Weka password" />
+        <button type="submit" style="width:100%;">Ingia</button>
+      </form>
+    </div>
+
+    <div id="authRegister" class="card hidden">
+      <h2>Fungua Akaunti Mpya ya Vault</h2>
+      <form onsubmit="handleRegister(event)">
+        <div class="row-2">
+          <div>
+            <label>Username</label>
+            <input type="text" id="regUsername" required placeholder="Mf: bakari_vault" />
+          </div>
+          <div>
+            <label>Email (kwa urejeshaji)</label>
+            <input type="email" id="regEmail" required placeholder="wewe@mfano.com" />
+          </div>
+        </div>
+        <div class="row-2">
+          <div>
+            <label>Password</label>
+            <input type="password" id="regPassword" minlength="6" required />
+          </div>
+          <div>
+            <label>Neno la Siri la Usalama (Recovery Secret)</label>
+            <input type="text" id="regSecret" required placeholder="Mf: korido-vault-2026" />
+          </div>
+        </div>
+        <button type="submit" style="width:100%;">Hifadhi Akaunti</button>
+      </form>
+    </div>
+
+    <div id="authReset" class="card hidden">
+      <h2>Reset Password</h2>
+      <form onsubmit="handleResetPassword(event)">
+        <label>Username</label>
+        <input type="text" id="resetUsername" required />
+        <label>Njia ya Reset</label>
+        <select id="resetMethod" onchange="toggleResetFields()">
+          <option value="secret">Neno la Siri la Usalama (Inabadilisha papo hapo)</option>
+          <option value="email">Thibitisha kwa Email (Inahakiki email & kuweka password mpya)</option>
+        </select>
+        <div id="resetSecretBox">
+          <label>Neno la Siri la Usalama</label>
+          <input type="text" id="resetSecret" placeholder="Uliolisajili ndani ya dashibodi" />
+        </div>
+        <div id="resetEmailBox" class="hidden">
+          <label>Email Iliyosajiliwa</label>
+          <input type="email" id="resetEmail" placeholder="wewe@mfano.com" />
+        </div>
+        <label>Password Mpya</label>
+        <input type="password" id="resetNewPassword" minlength="6" required />
+        <button type="submit" style="width:100%;">Badilisha Password</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashSection" class="hidden">
+    <div class="card">
+      <h2>Pakia Faili / Nyaraka Kwenye Folder Yake</h2>
+      <form onsubmit="handleUpload(event)">
+        <div class="row-2">
+          <div>
+            <label>Kundi / Folder</label>
+            <select id="uploadCategory" required>
+              <option value="photos">Picha (Photos)</option>
+              <option value="videos">Videos</option>
+              <option value="documents">Documents (PDF, Word, Excel)</option>
+              <option value="others">Nyaraka Nyingine</option>
+            </select>
+          </div>
+          <div>
+            <label>Kichwa / Maelezo Mafupi</label>
+            <input type="text" id="uploadTitle" placeholder="Mf: Cheti cha kuzaliwa / Picha ya familia" required />
+          </div>
+        </div>
+        <label>Chagua Faili</label>
+        <input type="file" id="uploadFile" required />
+        <button type="submit">Hifadhi Kwenye Vault</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+        <div class="tabs" id="folderTabs" style="margin-bottom:0;">
+          <button class="tab-btn active" onclick="setFolder('all', this)">Zote</button>
+          <button class="tab-btn" onclick="setFolder('photos', this)">🖼️ Picha</button>
+          <button class="tab-btn" onclick="setFolder('videos', this)">🎬 Videos</button>
+          <button class="tab-btn" onclick="setFolder('documents', this)">📄 Documents</button>
+          <button class="tab-btn" onclick="setFolder('others', this)">📁 Nyaraka Nyingine</button>
+          <button class="tab-btn" onclick="setFolder('security', this)">⚙️ Usalama & Reset</button>
+        </div>
+        <input type="search" id="searchBox" placeholder="Tafuta jina..." style="max-width:220px;" oninput="renderFiles()" />
+      </div>
+
+      <div id="filesGrid" class="grid-cards" style="margin-top:14px;"></div>
+
+      <div id="securityPanel" class="hidden" style="margin-top:14px;">
+        <h3>Sasisha Email au Neno la Siri la Usalama</h3>
+        <form onsubmit="handleUpdateRecovery(event)">
+          <div class="row-2">
+            <div>
+              <label>Email Mpya</label>
+              <input type="email" id="secEmail" required />
+            </div>
+            <div>
+              <label>Neno la Siri la Usalama (Recovery Secret)</label>
+              <input type="text" id="secSecret" required />
+            </div>
+          </div>
+          <button type="submit">Hifadhi Mipangilio ya Usalama</button>
+        </form>
+        <p class="muted" style="margin-top:10px;">
+          <b>Link ya kifaa chochote:</b> Fungua URL yako ya GitHub Pages kwenye simu/kompyuta nyingine kisha ingia kwa Username na Password yako.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://altzhwcmwfnqgbytqosn.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_315dA_bdwJsI9X2wmLTN1g_G1CiBd9y';
+  const STATE_ROW_ID = 'main';
+  const BUCKET_NAME = 'vault_files';
+  const CACHE_KEY = 'vault_cache_v1';
+
+  const sb = (SUPABASE_URL.startsWith('http') && !SUPABASE_URL.includes('YOUR_PROJECT'))
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  let state = loadCache();
+  let currentUser = sessionStorage.getItem('vault_user') || null;
+  let activeFolder = 'all';
+
+  function loadCache() {
+    try {
+      const d = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      return { users: d.users || [], items: d.items || [] };
+    } catch (_) { return { users: [], items: [] }; }
+  }
+  function saveCache(d) {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)); } catch (_) {}
+  }
+  function setPill(t) { document.getElementById('syncPill').textContent = t; }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function showAlert(msg, type = 'ok') {
+    const el = document.getElementById('alertBox');
+    el.textContent = msg;
+    el.className = 'alert ' + type;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 4500);
+  }
+
+  async function sha256(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function pullState() {
+    if (!sb) return setPill('Local cache');
+    setPill('Inasawazisha...');
+    const { data, error } = await sb.from('vault_state').select('data').eq('id', STATE_ROW_ID).single();
+    if (error) { setPill('DB Offline'); return; }
+    state = { users: data?.data?.users || [], items: data?.data?.items || [] };
+    saveCache(state);
+    setPill('Online ✓');
+  }
+
+  async function pushState(next) {
+    state = { users: next.users || [], items: next.items || [] };
+    saveCache(state);
+    if (!sb) return true;
+    setPill('Inahifadhi...');
+    const { error } = await sb.from('vault_state').upsert({
+      id: STATE_ROW_ID, data: state, updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    if (error) { showAlert('Hitilafu ya Supabase: ' + error.message, 'err'); setPill('DB Error'); return false; }
+    setPill('Online ✓');
+    return true;
+  }
+
+  async function syncNow() {
+    await pullState();
+    render();
+    showAlert('Imesawazishwa na wingu.');
+  }
+
+  function switchAuth(tab, btn) {
+    document.querySelectorAll('#authSection .tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('authLogin').classList.toggle('hidden', tab !== 'login');
+    document.getElementById('authRegister').classList.toggle('hidden', tab !== 'register');
+    document.getElementById('authReset').classList.toggle('hidden', tab !== 'reset');
+  }
+
+  function toggleResetFields() {
+    const m = document.getElementById('resetMethod').value;
+    document.getElementById('resetSecretBox').classList.toggle('hidden', m !== 'secret');
+    document.getElementById('resetEmailBox').classList.toggle('hidden', m !== 'email');
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    await pullState();
+    const username = document.getElementById('regUsername').value.trim().toLowerCase();
+    const email = document.getElementById('regEmail').value.trim().toLowerCase();
+    const password = document.getElementById('regPassword').value;
+    const secret = document.getElementById('regSecret').value.trim();
+
+    if (state.users.some(u => u.username === username)) {
+      return showAlert('Username tayari imesajiliwa.', 'err');
+    }
+    const next = structuredClone(state);
+    next.users.push({
+      username,
+      email,
+      passHash: await sha256(password),
+      secretHash: await sha256(secret.toLowerCase())
+    });
+    if (!(await pushState(next))) return;
+    e.target.reset();
+    showAlert('Akaunti imeundwa! Sasa ingia.');
+    switchAuth('login', document.querySelector('#authSection .tab-btn'));
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    await pullState();
+    const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+    const password = document.getElementById('loginPassword').value;
+    const user = state.users.find(u => u.username === username);
+    if (!user || user.passHash !== await sha256(password)) {
+      return showAlert('Username au Password si sahihi.', 'err');
+    }
+    currentUser = user.username;
+    sessionStorage.setItem('vault_user', currentUser);
+    e.target.reset();
+    render();
+  }
+
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    await pullState();
+    const username = document.getElementById('resetUsername').value.trim().toLowerCase();
+    const method = document.getElementById('resetMethod').value;
+    const newPass = document.getElementById('resetNewPassword').value;
+    const user = state.users.find(u => u.username === username);
+    if (!user) return showAlert('Akaunti haikupatikana.', 'err');
+
+    if (method === 'secret') {
+      const secret = document.getElementById('resetSecret').value.trim().toLowerCase();
+      if (!user.secretHash || user.secretHash !== await sha256(secret)) {
+        return showAlert('Neno la siri la usalama si sahihi.', 'err');
+      }
+    } else {
+      const email = document.getElementById('resetEmail').value.trim().toLowerCase();
+      if (user.email !== email) {
+        return showAlert('Email hailingani na akaunti hii.', 'err');
+      }
+    }
+
+    const next = structuredClone(state);
+    const target = next.users.find(u => u.username === username);
+    target.passHash = await sha256(newPass);
+    if (!(await pushState(next))) return;
+    e.target.reset();
+    showAlert('Password imebadilishwa! Ingia sasa.');
+    switchAuth('login', document.querySelector('#authSection .tab-btn'));
+  }
+
+  function logout() {
+    currentUser = null;
+    sessionStorage.removeItem('vault_user');
+    render();
+  }
+
+  function detectCategory(file, fallback) {
+    if (fallback && fallback !== 'auto') return fallback;
+    if (file.type.startsWith('image/')) return 'photos';
+    if (file.type.startsWith('video/')) return 'videos';
+    if (/pdf|word|document|sheet|excel|csv|text/i.test(file.type)) return 'documents';
+    return 'others';
+  }
+
+  function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function handleUpload(e) {
+    e.preventDefault();
+    const file = document.getElementById('uploadFile').files[0];
+    if (!file) return;
+    const category = detectCategory(file, document.getElementById('uploadCategory').value);
+    const title = document.getElementById('uploadTitle').value.trim();
+
+    let url = '';
+    let storagePath = '';
+
+    if (sb) {
+      storagePath = `${currentUser}/${category}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const up = await sb.storage.from(BUCKET_NAME).upload(storagePath, file, { upsert: false });
+      if (!up.error) {
+        const pub = sb.storage.from(BUCKET_NAME).getPublicUrl(storagePath);
+        url = pub.data?.publicUrl || '';
+      }
+    }
+    if (!url) {
+      if (file.size > 2_500_000) {
+        return showAlert('Washa bucket ya vault_files kwenye Supabase Storage ili kupakia faili kubwa (>2.5MB).', 'err');
+      }
+      url = await fileToDataUrl(file);
+    }
+
+    await pullState();
+    const next = structuredClone(state);
+    next.items.unshift({
+      id: 'item_' + Date.now(),
+      owner: currentUser,
+      category,
+      title,
+      fileName: file.name,
+      mimeType: file.type,
+      url,
+      storagePath,
+      createdAt: new Date().toLocaleDateString('sw-TZ')
+    });
+    if (!(await pushState(next))) return;
+    e.target.reset();
+    showAlert('Faili limehifadhiwa kwenye folder yake.');
+    renderFiles();
+  }
+
+  function setFolder(folder, btn) {
+    activeFolder = folder;
+    document.querySelectorAll('#folderTabs .tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderFiles();
+  }
+
+  async function deleteItem(id) {
+    if (sb) {
+      const target = state.items.find(x => x.id === id && x.owner === currentUser);
+      if (target?.storagePath) {
+        await sb.storage.from(BUCKET_NAME).remove([target.storagePath]);
+      }
+    }
+    await pullState();
+    const next = structuredClone(state);
+    next.items = next.items.filter(x => !(x.id === id && x.owner === currentUser));
+    if (!(await pushState(next))) return;
+    showAlert('Faili limefutwa.');
+    renderFiles();
+  }
+
+  async function handleUpdateRecovery(e) {
+    e.preventDefault();
+    await pullState();
+    const next = structuredClone(state);
+    const u = next.users.find(x => x.username === currentUser);
+    if (!u) return;
+    u.email = document.getElementById('secEmail').value.trim().toLowerCase();
+    u.secretHash = await sha256(document.getElementById('secSecret').value.trim().toLowerCase());
+    if (!(await pushState(next))) return;
+    showAlert('Mipangilio ya urejeshaji imehifadhiwa.');
+  }
+
+  function renderFiles() {
+    const grid = document.getElementById('filesGrid');
+    const sec = document.getElementById('securityPanel');
+
+    if (activeFolder === 'security') {
+      grid.classList.add('hidden');
+      sec.classList.remove('hidden');
+      const u = state.users.find(x => x.username === currentUser);
+      if (u) document.getElementById('secEmail').value = u.email || '';
+      return;
+    }
+
+    sec.classList.add('hidden');
+    grid.classList.remove('hidden');
+
+    const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+    const list = state.items.filter(x =>
+      x.owner === currentUser &&
+      (activeFolder === 'all' || x.category === activeFolder) &&
+      (!q || x.title.toLowerCase().includes(q) || x.fileName.toLowerCase().includes(q))
+    );
+
+    if (!list.length) {
+      grid.innerHTML = `<p class="muted">Hakuna faili kwenye folder hii bado.</p>`;
+      return;
+    }
+
+    grid.innerHTML = list.map(item => {
+      let preview = '';
+      if (item.category === 'photos' || (item.mimeType || '').startsWith('image/')) {
+        preview = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title)}" />`;
+      } else if (item.category === 'videos' || (item.mimeType || '').startsWith('video/')) {
+        preview = `<video src="${escapeHtml(item.url)}" controls preload="metadata"></video>`;
+      } else {
+        preview = `<div class="doc-box">📄<div>${escapeHtml(item.fileName)}</div></div>`;
+      }
+      return `
+        <div class="media-card">
+          ${preview}
+          <div>
+            <b>${escapeHtml(item.title)}</b>
+            <div class="muted">${escapeHtml(item.category)} • ${escapeHtml(item.createdAt)}</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a class="btn small" href="${escapeHtml(item.url)}" target="_blank" download="${escapeHtml(item.fileName)}">Fungua</a>
+            <button class="small danger" onclick="deleteItem('${item.id}')">Futa</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function render() {
+    const loggedIn = Boolean(currentUser);
+    document.getElementById('authSection').classList.toggle('hidden', loggedIn);
+    document.getElementById('dashSection').classList.toggle('hidden', !loggedIn);
+    document.getElementById('headerControls').classList.toggle('hidden', !loggedIn);
+    if (loggedIn) {
+      document.getElementById('headerUser').textContent = currentUser;
+      renderFiles();
+    }
+  }
+
+  (async function init() {
+    render();
+    await pullState();
+    render();
+  })();
+</script>
+</body>
+</html>
